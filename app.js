@@ -55,7 +55,7 @@ function save(t='记录已保存'){
  dialog.close();render();toast(message)
 }
 function iconBtn(k,act,title){return `<button class="icon" data-act="${act}" aria-label="${title}" title="${title}">${ic(k)}</button>`}
-function photo(i){return `<div class="photo" style="background-position:${i%2*100}% ${Math.floor(i/2)*50}%"></div>`}
+
 const pick=()=>`<button class="pick" data-act="date">${ic('date',18)} ${fmt(day)} · 周${'日一二三四五六'[date(day).getDay()]}</button>`
 function render(){
  $('nav').innerHTML=pages.map((t,i)=>`<button data-go="${i}" class="${tab===i?'active':''}">${ic(['home','chart','book','chat'][i])}${t}</button>`).join('')
@@ -68,7 +68,7 @@ function section(t,b=''){return `<div class="row section"><h2>${t}</h2>${b}</div
 function dashboard(){
  const a=summary(day),p=period(day),now=day===today(),goal=db.goals[0],pct=goal?Math.min(100,100*a.n[0]/goal):0
  const info=[a.foods.length+' 条记录',a.mins+' 分钟',a.kg?a.kg+' kg':'未记录',p?'第 '+(1+Math.round((date(day)-date(p.start))/86400000))+' 天':'未标记']
- const list=[[0,1,2],[3,4,5],[2,4,1]][offset]
+ const list=suggestedRecipes()
  return title(now?'今日概览':'当日概览',`<div class="row dates">${now?'':'<button data-act="today" class="link">回到今天</button>'}${iconBtn('prev','prev','前一天')}${pick()}${now?'':iconBtn('next','next','后一天')}</div>`)+`
  <div class="grid top">
  <section class="panel nutrition">${section('营养摄入',`<button class="link" data-act="prefs">${ic('edit',15)} ${db.goals.some(Boolean)?'调整目标':'设置目标'}</button>`)}
@@ -94,11 +94,6 @@ function dashboard(){
  ${list.slice(0,3).map(i=>recipeCard(i,true)).join('')}<button class="soft" data-go="2">查看全部食谱</button></section></div>`
 }
 function logLine(act,t,info){return `<button class="logline row" data-act="${act}"><span>${esc(t)}</span><small>${info} ${ic('edit',15)}</small></button>`}
-function recipeCard(i,mini=false){
- const [t,,time,kcal,protein]=recipes[i]
- return `<button class="${mini?'mini':'panel dish'}" data-act="recipe${i}">${photo(i)}<div><b>${t}</b><small>${ic('flame',16)}${kcal} 千卡　${ic('time',15)}${time} 分钟</small>${mini?'':`<span class="pill">蛋白质 ${protein} g</span>`}</div></button>`
-}
-function menu(){return title('减脂食谱')+`<div class="tabs">${['全部',...mealNames.slice(0,3)].map((t,i)=>`<button class="${filter===i-1?'active':''}" data-act="filter${i}">${t}</button>`).join('')}</div><div class="dishes">${recipes.map((r,i)=>filter===-1||r[1]===filter?recipeCard(i):'').join('')}</div><p>营养值为每份估算，实际会随食材和烹调方式变化。</p>`}
 function modal(t,html){
  dialog.innerHTML=section(t,iconBtn('x','close','关闭'))+html
  if(!dialog.open)dialog.showModal()
@@ -160,7 +155,7 @@ function cycle(j=db.periods.indexOf(period(day))){
 function recipeView(i){
  const [name,m,time,kcal,protein,fat,carb,ingredients,steps]=recipes[i]
  modal(name,`${photo(i)}<p>${mealNames[m]} · ${time} 分钟 · 每份约 ${kcal} 千卡</p>
- <b>蛋白质 ${protein} g　脂肪 ${fat} g　碳水 ${carb} g</b><h3>一人份食材</h3><p>${ingredients}</p><h3>做法</h3><ol>${steps.split('|').map(t=>'<li>'+t+'</li>').join('')}</ol><button class="primary wide" data-act="eat${i}">记入 ${fmt(day)} 的饮食</button>`)
+ <b>蛋白质 ${protein} g　脂肪 ${fat} g　碳水 ${carb} g</b><h3>一人份食材</h3><p>${ingredients}</p><h3>做法</h3><ol>${steps.split('|').map(t=>'<li>'+t+'</li>').join('')}</ol><p class="install-note">营养为估算值。食材按可食部分计，鸡蛋约 50g / 个。油和调味料可按口味调整。</p><button class="primary wide" data-act="eat${i}">记入 ${fmt(day)} 的饮食</button>`)
 }
 function prefs(){
  form('每日目标与数据',`<p>可按个人计划填写目标，留空只记录数值。</p><div class="pair">${fields.map((t,i)=>num('n'+i,t+(i?' (g)':' (千卡)'),db.goals[i]||'',0.1,50000,0.1,false)).join('')}</div>
@@ -194,7 +189,7 @@ document.addEventListener('change',e=>{if(e.target.name==='metric'){metric=+e.ta
 function goto(i){dialog.close();tab=i;render();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
- if(b.dataset.go!==undefined){if(+b.dataset.go===0)day=today();return goto(+b.dataset.go)}
+ if(b.dataset.go!==undefined){if(+b.dataset.go===2&&tab===0){query='';duration=0;filter=-1;limit=12}if(+b.dataset.go===0)day=today();return goto(+b.dataset.go)}
  const k=b.dataset.act;if(!k)return
  const [,name,v]=k.match(/^([a-z]+)(\d*)$/),i=+v
  const actions={close:()=>dialog.close(),date:()=>form('查看日记',dateField('date','日期',day),d=>{day=d.date;dialog.close();render()},null,'查看'),
@@ -202,7 +197,7 @@ document.addEventListener('click',e=>{
  add:()=>[()=>meal([10,15,24].findIndex(h=>new Date().getHours()<h)),()=>workout(),weight,()=>cycle()][i](),
  meal:()=>meal(i),food:()=>meal(null,i),run:()=>workout(i),cycle:()=>cycle(i),recipe:()=>recipeView(i),eat:()=>meal(recipes[i][1],-1,recipes[i]),
  prefs,alarm,restore:()=>$('#backup').click(),export:()=>download(JSON.stringify(db,null,2),'轻伴-'+today()+'.json','application/json'),
- filter:()=>{filter=i-1;render()},refresh:()=>{offset=(offset+1)%3;render()},span:()=>{span=i;render()},day:()=>{day=shift(day,i+1-span);goto(0)},
+ filter:()=>{filter=i-1;limit=12;render()},resetmenu:()=>{query='';duration=0;filter=-1;limit=12;render()},more:()=>{limit+=12;$('#recipeList').innerHTML=recipeList()},refresh:()=>{offset++;render()},span:()=>{span=i;render()},day:()=>{day=shift(day,i+1-span);goto(0)},
  help:()=>modal('什么是减脂运动？','<p>快走、骑车、游泳、力量训练等都可以成为减脂计划的一部分。运动能增加能量消耗，长期体脂变化还取决于整体饮食和日常活动。</p><p>可以先选喜欢、能坚持的活动，比如在感觉舒适时散步 10 分钟。身体不适时先休息。</p><p>运动消耗只是全天消耗的一部分，不能直接用摄入减去运动来判断热量缺口。</p><a href="https://www.cdc.gov/healthy-weight-growth/physical-activity/index.html" target="_blank" rel="noreferrer">了解更多 · CDC</a>'),
  shortcut:shortcutHelp,call:callOptions,listen:listen,mute:mute,ask:()=>sendText(prompts[i])}
  actions[name]?.()

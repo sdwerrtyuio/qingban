@@ -23,15 +23,55 @@ function answer(q){
  if(/提醒|叫我/.test(q))return '点右上角的小铃铛，选个方便的时间，把每日打卡提醒导入日历。'
  return '我现在能帮你复盘打卡、选食谱或聊聊运动。你可以问我“今天还差什么？”'
 }
+const shortcutName='减脂教练'
+function shortcutURL(){
+ const name=encodeURIComponent(shortcutName)
+ if(location.protocol==='file:')return 'shortcuts://run-shortcut?name='+name
+ const error=new URL(appUrl())
+ error.searchParams.set('setup','doubao')
+ return 'shortcuts://x-callback-url/run-shortcut?name='+name+'&x-error='+encodeURIComponent(error.href)
+}
 function doubaoLink(){
  const label=ic('phone',19)+'豆包语音通话'
- const apple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
- if(!apple)return '<button class="primary" data-act="shortcut">'+label+'</button>'
- const href='shortcuts://run-shortcut?name='+encodeURIComponent('减脂教练')
- return '<a class="primary doubao" href="'+href+'" rel="noreferrer">'+label+'</a>'
+ if(!iphone&&!/Macintosh/.test(navigator.userAgent))return '<button class="primary" data-act="shortcut">'+label+'</button>'
+ if(embedded)return '<button class="primary" data-act="shortcut">'+label+'</button>'
+ return '<a class="primary doubao" href="'+esc(shortcutURL())+'">'+label+'</a>'
 }
-function shortcutHelp(){
- modal('豆包语音通话','<p>在 iPhone 或 iPad 的「快捷指令」里，新建一条名为「减脂教练」的指令，操作选择「豆包」里的「语音通话」。先在快捷指令里运行一次，按系统提示授权。</p><p>在已配置的设备上用 Safari 打开轻伴，点「豆包语音通话」。轻伴只调用指令名称，不传送日记，也不读取通话内容。</p><button class="soft" data-act="call">使用轻伴自带语音</button>')
+function shortcutHelp(reason){
+ if(embedded){
+  const browser=iphone?'Safari':'系统浏览器'
+  const name=/MicroMessenger/i.test(navigator.userAgent)?'微信':'当前应用'
+  modal('请在'+browser+'中打开',`<p>${name}可能拦截快捷指令。${iphone?'已创建的「减脂教练」可以继续用。':'「减脂教练」需要苹果快捷指令。'}</p>
+  <ol class="install-steps"><li>点右上角「···」，选「在浏览器打开」。</li><li>如果没有这个选项，请复制下方网址，粘贴到${browser}地址栏。</li>
+  ${iphone?'<li>再点「豆包语音通话」，按系统提示打开快捷指令。</li>':''}</ol>
+  <input id="homeUrl" readonly aria-label="轻伴网址" value="${esc(appUrl())}"><button class="primary wide" id="copyUrl">复制轻伴网址</button>
+  <p class="install-note">已在${name}里记录过？先从设置导出备份，再到新入口导入。</p>`)
+  document.querySelector('#copyUrl').onclick=copyHomeUrl
+  return
+ }
+ const apple=iphone||/Macintosh/.test(navigator.userAgent)
+ const note=reason==='error'?'系统返回了运行错误。请确认已安装豆包，指令名称完全一致，并已允许麦克风。':reason==='pending'?'如果通话没有打开，可以按下面的步骤检查。':'已配好「减脂教练」的设备可直接发起通话。'
+ modal('豆包通话设置',`<p>${note}</p>
+ <ol class="install-steps"><li>打开苹果「快捷指令」，搜索「减脂教练」。如果已有，点它试运行。</li><li>如果没有，新建指令，搜索「豆包」，选择「语音通话」。</li><li>将指令命名为「减脂教练」并保存。回到轻伴，再点「豆包语音通话」。</li></ol>
+ ${apple&&!embedded?'<a class="primary wide" href="shortcuts://create-shortcut">新建快捷指令</a><a class="soft launch-again" href="shortcuts://run-shortcut?name='+encodeURIComponent(shortcutName)+'">已设置，重新呼叫</a>':''}
+ <p class="install-note">只请求运行指令，不发送健康记录。系统仍需你确认创建和授权。</p><button class="soft" data-act="call">使用轻伴自带语音</button>`)
+}
+// A visible page may mean the browser blocked the handoff. Never infer installation from timing.
+let launchTimer
+function clearLaunch(){clearTimeout(launchTimer)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearLaunch()})
+window.addEventListener('pagehide',clearLaunch)
+document.addEventListener('click',event=>{
+ clearLaunch()
+ if(!event.target.closest('a.doubao,a.launch-again'))return
+ if(dialog.open)dialog.close()
+ toast('已请求打开「减脂教练」')
+ launchTimer=setTimeout(()=>{if(!document.hidden&&!dialog.open)shortcutHelp('pending')},3000)
+})
+function checkCallback(){
+ if(new URL(location.href).searchParams.get('setup')!=='doubao')return
+ history.replaceState(null,'',location.pathname)
+ shortcutHelp('error')
 }
 function coach(){return title('小桃陪练',doubaoLink())+`
  <section class="panel coach"><div class="intro"><img src="./peach.png" alt="小桃"><b>小桃 · 日常陪练</b><small>本地关键词问答 · 聊天记录仅本次打开可见</small></div><div class="voice-links"><button class="link" data-act="call">轻伴自带语音</button><button class="link" data-act="shortcut">豆包通话设置</button></div><div id="msgs" aria-live="polite"></div>
@@ -91,3 +131,4 @@ function listen(){
  c.hear()
 }
 render()
+checkCallback()
